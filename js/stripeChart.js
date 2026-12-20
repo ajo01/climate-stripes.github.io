@@ -53,6 +53,20 @@ class StripeChart {
       .attr("transform", `translate(0,0)`)
       .attr("class", "x-axis");
 
+    // Stripes go in their own group so the hover outline can sit on top
+    vis.barsG = vis.chart.append("g");
+
+    // White outline around the hovered stripe
+    vis.highlight = vis.chart
+      .append("rect")
+      .attr("class", "stripe-highlight")
+      .attr("y", 0)
+      .attr("height", vis.height)
+      .style("display", "none");
+
+    // One tooltip element is shared by every chart on the page
+    vis.tooltip = d3.select("#tooltip");
+
     vis.xScale = d3.scaleLinear().domain([1961, 2022]).range([0, vis.width]);
 
     vis.colorScale = d3
@@ -99,7 +113,7 @@ class StripeChart {
     const temperatureEntries = Object.entries(vis.temperatureData);
     temperatureEntries.pop();
 
-    vis.bar = vis.chart
+    vis.bar = vis.barsG
       .selectAll(".bar")
       .data(temperatureEntries)
       .join("rect")
@@ -113,10 +127,47 @@ class StripeChart {
       .attr("fill", (d, i) => {
         const tempValue = d[1];
         return vis.colorScale(tempValue);
-      });
+      })
+      .on("mouseover", (event, d) => vis.showTooltip(event, d, barWidth))
+      .on("mousemove", (event) => vis.moveTooltip(event));
+
+    // Hide the tooltip once the pointer leaves all the stripes
+    vis.barsG.on("mouseleave", () => vis.hideTooltip());
 
     vis.chart.select(".chart-title").text(vis.selectedCountry);
 
     vis.xAxisG.call(vis.xAxis);
+  }
+
+  // Show the hovered year's temperature change, and outline its stripe
+  showTooltip(event, d, barWidth) {
+    let vis = this;
+    const [year, tempValue] = d;
+    const change = +tempValue;
+    const sign = change > 0 ? "+" : "";
+
+    vis.highlight
+      .attr("x", vis.xScale(+year))
+      .attr("width", barWidth)
+      .style("display", null);
+
+    vis.tooltip.style("display", "block").html("");
+    vis.tooltip
+      .append("div")
+      .attr("class", "tooltip-title")
+      .text(`${vis.selectedCountry}, ${year}`);
+    vis.tooltip.append("div").text(`${sign}${change.toFixed(2)} °C`);
+    vis.moveTooltip(event);
+  }
+
+  moveTooltip(event) {
+    this.tooltip
+      .style("left", `${event.pageX + 12}px`)
+      .style("top", `${event.pageY - 48}px`);
+  }
+
+  hideTooltip() {
+    this.highlight.style("display", "none");
+    this.tooltip.style("display", "none");
   }
 }
