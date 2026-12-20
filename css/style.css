@@ -33,3 +33,29 @@ body {
 #country {
   margin-bottom: 50px;
 }
+
+/* Hover tooltip, shared by every chart */
+#tooltip {
+  display: none;
+  position: absolute;
+  z-index: 10;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.85);
+  color: white;
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tooltip-title {
+  font-weight: 600;
+}
+
+/* White outline around the hovered stripe */
+.stripe-highlight {
+  fill: none;
+  stroke: white;
+  stroke-width: 2;
+  pointer-events: none;
+}
