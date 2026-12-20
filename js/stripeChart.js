@@ -14,9 +14,12 @@ class StripeChart {
         bottom: 100,
         left: 0,
       },
+      stripeDuration: 500, // each stripe's fade
+      stripeStagger: 22, // delay between neighbouring stripes
     };
     this.data = data;
     this.selectedCountry = selectedCountry || "Canada";
+    this.introPlayed = false;
     this.initVis();
   }
 
@@ -48,9 +51,10 @@ class StripeChart {
         `translate(${vis.config.margin.left},${vis.config.margin.top})`
       );
 
+    // Year labels under the stripes
     vis.xAxisG = vis.chart
       .append("g")
-      .attr("transform", `translate(0,0)`)
+      .attr("transform", `translate(0,${vis.height})`)
       .attr("class", "x-axis");
 
     // Stripes go in their own group so the hover outline can sit on top
@@ -73,9 +77,11 @@ class StripeChart {
       .scaleDiverging(d3.interpolateRdBu)
       .domain([2.5, 0, -2.5]);
 
+    // No tick lines or axis line: they used to sit behind the stripes, and
+    // would show through while the stripes fade in
     vis.xAxis = d3
       .axisBottom(vis.xScale)
-      .tickSize(vis.height)
+      .tickSize(0)
       .ticks(5)
       .tickPadding(20)
       .tickFormat(d3.format("d"));
@@ -85,12 +91,26 @@ class StripeChart {
       .attr("x", 0)
       .attr("y", -20)
       .attr("class", "chart-title");
+
+    // Fade the stripes in once, when the chart scrolls into view
+    vis.inView = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          vis.inView.disconnect();
+          vis.playIntro();
+        }
+      },
+      { threshold: 0.35 }
+    );
+    vis.inView.observe(vis.svg.node());
   }
 
   // Prepare data and scales
   updateVis(newSelectedCountry) {
     let vis = this;
 
+    const countryChanged =
+      newSelectedCountry && newSelectedCountry !== vis.selectedCountry;
     vis.selectedCountry = newSelectedCountry || vis.selectedCountry;
 
     vis.selectedCountryData = vis.data.filter(
@@ -101,6 +121,9 @@ class StripeChart {
     vis.temperatureData = tempData;
 
     vis.renderVis();
+
+    // Picking another country fades its stripes in again
+    if (countryChanged && vis.introPlayed) vis.playIntro();
   }
 
   //Bind data to visual elements, update axes
@@ -116,7 +139,8 @@ class StripeChart {
     vis.bar = vis.barsG
       .selectAll(".bar")
       .data(temperatureEntries)
-      .join("rect")
+      // Hidden until playIntro
+      .join((enter) => enter.append("rect").attr("opacity", 0))
       .attr("class", `bar`)
       .attr("x", (d, i) => {
         return vis.xScale(1961 + i);
@@ -136,7 +160,26 @@ class StripeChart {
 
     vis.chart.select(".chart-title").text(vis.selectedCountry);
 
-    vis.xAxisG.call(vis.xAxis);
+    vis.xAxisG.call(vis.xAxis).call((g) => g.select(".domain").remove());
+  }
+
+  // Fade the stripes in one after another, left to right
+  playIntro() {
+    let vis = this;
+    vis.introPlayed = true;
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    const { stripeDuration, stripeStagger } = vis.config;
+
+    vis.bar
+      .interrupt()
+      .attr("opacity", reduceMotion ? 1 : 0)
+      .transition()
+      .delay((d, i) => (reduceMotion ? 0 : i * stripeStagger))
+      .duration(reduceMotion ? 0 : stripeDuration)
+      .ease(d3.easeCubicOut)
+      .attr("opacity", 1);
   }
 
   // Show the hovered year's temperature change, and outline its stripe
